@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.5, user-scalable=yes">
+    <title>crystal finance · glass expense tracker</title>
+    <!-- Tailwind CSS via CDN (lightweight) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome 6 (free icons) -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <!-- Chart.js for beautiful charts -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <!-- smooth glass styling + custom animations -->
+    <style>
+        /* glassmorphism core, animations, custom scroll */
+        body {
+            transition: background-color 0.4s ease, color 0.3s ease;
+            font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        }
+        .glass {
+            background: rgba(255, 255, 255, 0.2);
+            backdrop-filter: blur(16px) saturate(180%);
+            -webkit-backdrop-filter: blur(16px) saturate(180%);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            border-radius: 28px;
+            box-shadow: 0 12px 28px rgba(0, 0, 0, 0.08);
+        }
+        .dark-glass {
+            background: rgba(15, 23, 42, 0.65);
+            backdrop-filter: blur(16px) saturate(180%);
+            -webkit-backdrop-filter: blur(16px) saturate(180%);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
+        }
+        /* card entry animations */
+        .fade-slide-in {
+            animation: fadeSlide 0.5s cubic-bezier(0.23, 1, 0.32, 1);
+        }
+        @keyframes fadeSlide {
+            0% { opacity: 0; transform: translateY(12px); }
+            100% { opacity: 1; transform: translateY(0); }
+        }
+        /* smooth hover */
+        .hover-lift:hover {
+            transform: translateY(-4px);
+            transition: transform 0.25s ease, box-shadow 0.3s;
+        }
+        /* custom scroll for transaction list */
+        .scroll-custom::-webkit-scrollbar {
+            width: 5px;
+        }
+        .scroll-custom::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .scroll-custom::-webkit-scrollbar-thumb {
+            background: rgba(156, 163, 175, 0.4);
+            border-radius: 20px;
+        }
+        /* dark/light mode variable polish */
+        .light-mode .glass {
+            background: rgba(255, 255, 255, 0.4);
+            border-color: rgba(255,255,255,0.6);
+        }
+        .dark-mode .glass {
+            background: rgba(17, 25, 40, 0.6);
+            border-color: rgba(255,255,255,0.1);
+        }
+        /* date input style consistency */
+        input[type="date"] {
+            color-scheme: light dark; /* adaptive */
+        }
+        .input-glass {
+            background: rgba(255,255,255,0.2);
+            border: 1px solid rgba(255,255,255,0.2);
+            backdrop-filter: blur(4px);
+        }
+        .dark-mode .input-glass {
+            background: rgba(0,0,0,0.2);
+            border-color: rgba(255,255,255,0.1);
+            color: white;
+        }
+    </style>
+</head>
+<body class="light-mode antialiased bg-gradient-to-br from-slate-100 to-gray-200 dark:from-slate-900 dark:to-slate-800 transition-colors duration-500">
+
+    <!-- main container – glassmorphism single page -->
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 md:py-10 relative z-10">
+
+        <!-- ========== TOP HEADER: user personalization & theme toggle ========= -->
+        <div class="glass dark-glass w-full p-5 md:p-6 mb-8 flex flex-wrap items-center justify-between gap-4 fade-slide-in">
+            <!-- left: user name section with localStorage -->
+            <div class="flex items-center gap-4">
+                <div class="text-3xl text-indigo-600 dark:text-indigo-300"><i class="fas fa-wallet"></i></div>
+                <div>
+                    <label for="userNameInput" class="block text-xs uppercase tracking-wider font-semibold text-gray-600 dark:text-gray-300">Welcome</label>
+                    <div class="flex items-center flex-wrap gap-2">
+                        <input id="userNameInput" type="text" placeholder="Your name" value="Alex" 
+                               class="bg-transparent border-b-2 border-indigo-300 dark:border-indigo-500 focus:outline-none px-1 py-1 text-xl font-medium w-36 md:w-48 text-gray-800 dark:text-white placeholder-gray-400 dark:placeholder-gray-400">
+                        <span class="text-xl font-medium text-gray-800 dark:text-white hidden xs:inline" id="welcomeNameSpan"></span>
+                    </div>
+                </div>
+            </div>
+            <!-- right: theme toggle & export button -->
+            <div class="flex items-center gap-3">
+                <button id="exportCsvBtn" class="glass dark-glass px-5 py-3 rounded-xl text-sm font-semibold hover:scale-105 transition flex items-center gap-2 text-gray-700 dark:text-gray-200 border border-white/30">
+                    <i class="fas fa-download text-indigo-500"></i> Export CSV
+                </button>
+                <!-- Dark/light mode toggle glassmorphism -->
+                <button id="themeToggle" class="glass dark-glass w-12 h-12 rounded-full flex items-center justify-center text-xl hover:rotate-12 transition duration-300 border border-white/30">
+                    <i id="themeIcon" class="fas fa-sun text-amber-500"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- ========== FINANCIAL DASHBOARD : 3 cards ========= -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-5 mb-8 fade-slide-in">
+            <!-- total income card -->
+            <div class="glass dark-glass p-5 rounded-2xl hover-lift transition flex items-center gap-4">
+                <div class="p-3 bg-emerald-100/50 dark:bg-emerald-900/40 rounded-2xl text-emerald-700 dark:text-emerald-300 text-2xl"><i class="fas fa-circle-arrow-up"></i></div>
+                <div>
+                    <p class="text-sm uppercase tracking-wider text-gray-500 dark:text-gray-400">Total Income</p>
+                    <p id="totalIncomeDisplay" class="text-2xl md:text-3xl font-bold text-gray-800 dark:text-white">$0.00</p>
+                </div>
+            </div>
+            <!-- total expenses card -->
+            <div class="glass dark-glass p-5 rounded-2xl hover-lift transition flex items-center gap-4">
+                <div class="p-3 bg-rose-100/50 dark:bg-rose-900/40 rounded-2xl text-rose-600 dark:text-rose-300 text-2xl"><i class="fas fa-circle-arrow-down"></i></div>
+                <div>
+                    <p class="text-sm uppercase tracking-wider text-gray-500 dark:text-gray-400">Total Expenses</p>
+                    <p id="totalExpenseDisplay" class="text-2xl md:text-3xl font-bold text-gray-800 dark:text-white">$0.00</p>
+                </div>
+            </div>
+            <!-- current balance -->
+            <div class="glass dark-glass p-5 rounded-2xl hover-lift transition flex items-center gap-4">
+                <div class="p-3 bg-indigo-100/50 dark:bg-indigo-900/40 rounded-2xl text-indigo-700 dark:text-indigo-300 text-2xl"><i class="fas fa-scale-balanced"></i></div>
+                <div>
+                    <p class="text-sm uppercase tracking-wider text-gray-500 dark:text-gray-400">Balance</p>
+                    <p id="balanceDisplay" class="text-2xl md:text-3xl font-bold text-gray-800 dark:text-white">$0.00</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- ========== ADD TRANSACTION (income / expense) ========= -->
+        <div class="glass dark-glass p-5 md:p-6 mb-8 rounded-2xl fade-slide-in">
+            <h2 class="text-lg font-semibold flex items-center gap-2 mb-4 text-gray-800 dark:text-white"><i class="fas fa-plus-circle text-indigo-500"></i> Add new transaction</h2>
+            <!-- form grid responsive -->
+            <div class="grid grid-cols-1 md:grid-cols-5 gap-3 items-end">
+                <div class="flex flex-col">
+                    <label class="text-xs text-gray-500 dark:text-gray-400 mb-1">Title</label>
+                    <input id="titleInput" type="text" placeholder="Lunch, salary..." class="input-glass px-4 py-3 rounded-xl bg-white/30 dark:bg-black/20 backdrop-blur-sm border border-gray-200 dark:border-gray-700 focus:ring-2 focus:ring-indigo-400 outline-none text-gray-800 dark:text-white">
+                </div>
+                <div class="flex flex-col">
+                    <label class="text-xs text-gray-500 dark:text-gray-400 mb-1">Amount ($)</label>
+                    <input id="amountInput" type="number" min="0.01" step="0.01" placeholder="0.00" class="input-glass px-4 py-3 rounded-xl bg-white/30 dark:bg-black/20 backdrop-blur-sm border border-gray-200 dark:border-gray-700 focus:ring-2 focus:ring-indigo-400 outline-none text-gray-800 dark:text-white">
+                </div>
+                <div class="flex flex-col">
+                    <label class="text-xs text-gray-500 dark:text-gray-400 mb-1">Category</label>
+                    <select id="categorySelect" class="input-glass px-4 py-3 rounded-xl bg-white/30 dark:bg-black/20 backdrop-blur-sm border border-gray-200 dark:border-gray-700 focus:ring-2 focus:ring-indigo-400 outline-none text-gray-800 dark:text-white">
+                        <option value="Food">🍕 Food</option>
+                        <option value="Salary">💰 Salary</option>
+                        <option value="Rent">🏠 Rent</option>
+                        <option value="Fun">🎬 Fun</option>
+                        <option value="Transport">🚗 Transport</option>
+                        <option value="Other">📦 Other</option>
+                    </select>
+                </div>
+                <div class="flex flex-col">
+                    <label class="text-xs text-gray-500 dark:text-gray-400 mb-1">Date</label>
+                    <input id="dateInput" type="date" class="input-glass px-4 py-3 rounded-xl bg-white/30 dark:bg-black/20 backdrop-blur-sm border border-gray-200 dark:border-gray-700 focus:ring-2 focus:ring-indigo-400 outline-none text-gray-800 dark:text-white">
+                </div>
+                <div class="flex gap-2 md:gap-3">
+                    <button id="incomeBtn" class="w-full md:w-auto px-6 py-3 bg-emerald-500/80 hover:bg-emerald-600 text-white rounded-xl font-medium shadow-md backdrop-blur-sm transition flex items-center justify-center gap-2"><i class="fas fa-plus"></i> Income</button>
+                    <button id="expenseBtn" class="w-full md:w-auto px-6 py-3 bg-rose-500/80 hover:bg-rose-600 text-white rounded-xl font-medium shadow-md backdrop-blur-sm transition flex items-center justify-center gap-2"><i class="fas fa-minus"></i> Expense</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ========== MAIN ROW: CHARTS + SMART TIPS + TXN LIST ========= -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+            <!-- left column: Pie chart (category) & Smart tip -->
+            <div class="flex flex-col gap-6">
+                <!-- Pie / Doughnut chart Card -->
+                <div class="glass dark-glass p-5 rounded-2xl fade-slide-in">
+                    <h3 class="text-md font-semibold mb-2 text-gray-700 dark:text-gray-200 flex items-center gap-2"><i class="fas fa-chart-pie text-indigo-400"></i> Category spending</h3>
+                    <div class="relative h-48 md:h-56 w-full">
+                        <canvas id="categoryChart"></canvas>
+                    </div>
+                </div>
+                <!-- SMART BUDGET TIPS - dynamic glass card -->
+                <div class="glass dark-glass p-5 rounded-2xl fade-slide-in">
+                    <div class="flex items-center gap-2 text-amber-600 dark:text-amber-400 text-xl"><i class="fas fa-lightbulb"></i><h3 class="text-md font-semibold text-gray-800 dark:text-white">Smart budget tip</h3></div>
+                    <p id="budgetTipMessage" class="text-sm md:text-base text-gray-700 dark:text-gray-300 mt-2 leading-relaxed">
+                        ✨ Add some expenses to see personalized tips.
+                    </p>
+                </div>
+            </div>
+            <!-- right column: Monthly trend bar chart -->
+            <div class="glass dark-glass p-5 rounded-2xl fade-slide-in">
+                <h3 class="text-md font-semibold mb-2 text-gray-700 dark:text-gray-200 flex items-center gap-2"><i class="fas fa-chart-simple text-indigo-400"></i> Monthly income vs expense</h3>
+                <div class="relative h-48 md:h-56 w-full">
+                    <canvas id="monthlyChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- ========== TRANSACTION HISTORY LIST ========= -->
+        <div class="glass dark-glass p-5 md:p-6 rounded-2xl fade-slide-in">
+            <div class="flex justify-between items-center mb-3">
+                <h2 class="text-lg font-semibold flex items-center gap-2 text-gray-800 dark:text-white"><i class="fas fa-list-ul text-indigo-400"></i> Transaction history</h2>
+                <span id="txnCount" class="text-sm bg-white/30 dark:bg-black/30 px-3 py-1 rounded-full text-gray-700 dark:text-gray-300"></span>
+            </div>
+            <!-- scrollable list of transactions with max height mobile friendly -->
+            <div id="transactionListContainer" class="max-h-72 overflow-y-auto pr-1 scroll-custom space-y-2">
+                <!-- dynamic items will be injected via js -->
+            </div>
+            <p id="emptyListMsg" class="text-sm text-gray-500 dark:text-gray-400 italic py-2 hidden">No transactions yet. Add one!</p>
+        </div>
+    </div>
+
+    <script>
+        (function() {
+            "use strict";
+
+            /* ---------- GLOBAL STATE & LOCALSTORAGE KEYS ---------- */
+            const STORAGE_NAME_KEY = 'expenseTracker_userName';
+            const STORAGE_TRANS_KEY = 'expenseTracker_transactions';
+
+            // ------ App state ------
+            let transactions = [];
+            let userName = 'Alex';   // default
+
+            // ------ Chart instances ------
+            let categoryChartInstance = null;
+            let monthlyChartInstance = null;
+
+            // ------ DOM elements ------
+            const userNameInput = document.getElementById('userNameInput');
+            const welcomeSpan = document.getElementById('welcomeNameSpan');
+            const totalIncomeEl = document.getElementById('totalIncomeDisplay');
+            const totalExpenseEl = document.getElementById('totalExpenseDisplay');
+            const balanceEl = document.getElementById('balanceDisplay');
+            const txnContainer = document.getElementById('transactionListContainer');
+            const emptyMsg = document.getElementById('emptyListMsg');
+            const txnCountSpan = document.getElementById('txnCount');
+            const budgetTip = document.getElementById('budgetTipMessage');
+
+            // theme
+            const themeToggle = document.getElementById('themeToggle');
+            const themeIcon = document.getElementById('themeIcon');
+            const body = document.body;
+
+            // inputs
+            const titleInp = document.getElementById('titleInput');
+            const amountInp = document.getElementById('amountInput');
+            const categorySelect = document.getElementById('categorySelect');
+            const dateInp = document.getElementById('dateInput');
+
+            // buttons
+            const incomeBtn = document.getElementById('incomeBtn');
+            const expenseBtn = document.getElementById('expenseBtn');
+            const exportBtn = document.getElementById('exportCsvBtn');
+
+            /* ---------- LOAD FROM LOCALSTORAGE ---------- */
+            function loadFromStorage() {
+                // name
+                const storedName = localStorage.getItem(STORAGE_NAME_KEY);
+                if (storedName) {
+                    userName = storedName;
+                    userNameInput.value = storedName;
+                } else {
+                    userName = 'Alex';
+                    userNameInput.value = 'Alex';
+                }
+
+                // transactions
+                const storedTrans = localStorage.getItem(STORAGE_TRANS_KEY);
+                if (storedTrans) {
+                    try {
+                        transactions = JSON.parse(storedTrans);
+                    } catch(e) { transactions = []; }
+                } else {
+                    // demo sample transactions for visual
+                    transactions = [
+                        {id: '1', title: 'Salary', amount: 3500, category: 'Salary', date: '2025-02-10', type: 'income'},
+                        {id: '2', title: 'Dinner', amount: 45.50, category: 'Food', date: '2025-02-12', type: 'expense'},
+                        {id: '3', title: 'Netflix', amount: 15.99, category: 'Fun', date: '2025-02-14', type: 'expense'},
+                        {id: '4', title: 'Rent', amount: 1200, category: 'Rent', date: '2025-02-01', type: 'expense'},
+                        {id: '5', title: 'Uber', amount: 22.30, category: 'Transport', date: '2025-02-18', type: 'expense'},
+                        {id: '6', title: 'Freelance', amount: 600, category: 'Salary', date: '2025-02-20', type: 'income'},
+                    ];
+                    localStorage.setItem(STORAGE_TRANS_KEY, JSON.stringify(transactions));
+                }
+            }
+
+            /* ---------- SAVE STATE ---------- */
+            function saveNameToStorage(name) {
+                localStorage.setItem(STORAGE_NAME_KEY, name);
+            }
+            function saveTransactionsToStorage() {
+                localStorage.setItem(STORAGE_TRANS_KEY, JSON.stringify(transactions));
+            }
+
+            /* ---------- UPDATE UI (cards, list, charts, tip) ---------- */
+            function refreshUI() {
+                updateWelcomeName();
+                calculateTotalsAndBalance();
+                renderTransactionList();
+                updateCategoryChart();
+                updateMonthlyChart();
+                generateSmartTip();
+            }
+
+            function updateWelcomeName() {
+                welcomeSpan.innerText = `, ${userName}`;
+            }
+
+            // compute totals
+            function calculateTotalsAndBalance() {
+                let totalInc = 0, totalExp = 0;
+                transactions.forEach(t => {
+                    if (t.type === 'income') totalInc += Number(t.amount);
+                    else totalExp += Number(t.amount);
+                });
+                totalIncomeEl.innerText = `$${totalInc.toFixed(2)}`;
+                totalExpenseEl.innerText = `$${totalExp.toFixed(2)}`;
+                balanceEl.innerText = `$${(totalInc - totalExp).toFixed(2)}`;
+            }
+
+            // transaction list with delete
+            function renderTransactionList() {
+                if (transactions.length === 0) {
+                    txnContainer.innerHTML = '';
+                    emptyMsg.classList.remove('hidden');
+                    txnCountSpan.innerText = '0 items';
+                    return;
+                }
+                emptyMsg.classList.add('hidden');
+                txnCountSpan.innerText = `${transactions.length} items`;
+
+                // sort by date descending (newest first)
+                const sorted = [...transactions].sort((a,b) => new Date(b.date) - new Date(a.date));
+                let html = '';
+                sorted.forEach(t => {
+                    const sign = t.type === 'income' ? '+' : '-';
+                    const colorClass = t.type === 'income' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400';
+                    const amountStr = `${sign}$${Number(t.amount).toFixed(2)}`;
+                    html += `<div class="flex items-center justify-between p-3 bg-white/20 dark:bg-black/20 backdrop-blur-sm rounded-xl border border-white/30 dark:border-gray-700/50 hover:bg-white/40 dark:hover:bg-slate-700/40 transition-all">
+                        <div class="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-5 truncate">
+                            <span class="font-medium text-gray-800 dark:text-white text-sm">${t.title}</span>
+                            <span class="text-xs bg-gray-200/60 dark:bg-gray-700/80 px-2 py-1 rounded-full text-gray-700 dark:text-gray-300 w-fit">${t.category}</span>
+                            <span class="text-xs text-gray-500 dark:text-gray-400"><i class="far fa-calendar-alt mr-1"></i>${t.date}</span>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <span class="font-mono font-semibold ${colorClass}">${amountStr}</span>
+                            <button onclick="deleteTransaction('${t.id}')" class="text-gray-400 hover:text-rose-500 transition text-sm"><i class="fas fa-trash-can"></i></button>
+                        </div>
+                    </div>`;
+                });
+                txnContainer.innerHTML = html;
+            }
+
+            // delete transaction (global exposure)
+            window.deleteTransaction = function(id) {
+                transactions = transactions.filter(t => t.id !== id);
+                saveTransactionsToStorage();
+                refreshUI();
+            };
+
+            // -------- CHART: Category doughnut ---------
+            function updateCategoryChart() {
+                const ctx = document.getElementById('categoryChart').getContext('2d');
+                // get expense categories
+                const expenseTransactions = transactions.filter(t => t.type === 'expense');
+                const catMap = new Map();
+                expenseTransactions.forEach(t => {
+                    const cat = t.category;
+                    const amt = Number(t.amount);
+                    catMap.set(cat, (catMap.get(cat) || 0) + amt);
+                });
+
+                const labels = Array.from(catMap.keys());
+                const data = Array.from(catMap.values());
+                if (categoryChartInstance) categoryChartInstance.destroy();
+
+                if (labels.length === 0) {
+                    // placeholder empty chart
+                    categoryChartInstance = new Chart(ctx, {
+                        type: 'doughnut',
+                        data: { labels: ['No expenses'], datasets: [{ data: [1], backgroundColor: ['#94a3b8'] }] },
+                        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+                    });
+                    return;
+                }
+
+                categoryChartInstance = new Chart(ctx, {
+                    type: 'doughnut',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            data: data,
+                            backgroundColor: ['#f59e0b', '#3b82f6', '#ef4444', '#8b5cf6', '#10b981', '#6366f1'],
+                            borderWidth: 0,
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { position: 'bottom', labels: { color: getComputedStyle(body).color } } },
+                        cutout: '65%'
+                    }
+                });
+            }
+
+            // -------- monthly income/expense bar chart ---------
+            function updateMonthlyChart() {
+                const ctx = document.getElementById('monthlyChart').getContext('2d');
+                // group by month (YYYY-MM)
+                const monthData = {};
+                transactions.forEach(t => {
+                    const month = t.date.slice(0,7); // 'YYYY-MM'
+                    if (!monthData[month]) monthData[month] = { income:0, expense:0 };
+                    if (t.type === 'income') monthData[month].income += Number(t.amount);
+                    else monthData[month].expense += Number(t.amount);
+                });
+
+                const sortedMonths = Object.keys(monthData).sort();
+                const incomeArr = sortedMonths.map(m => monthData[m].income);
+                const expenseArr = sortedMonths.map(m => monthData[m].expense);
+                
+                if (monthlyChartInstance) monthlyChartInstance.destroy();
+
+                if (sortedMonths.length === 0) {
+                    monthlyChartInstance = new Chart(ctx, {
+                        type: 'bar',
+                        data: { labels: ['No data'], datasets: [{ label: 'Income', data: [0] }, { label: 'Expense', data: [0] }] },
+                        options: { responsive: true, maintainAspectRatio: false }
+                    });
+                    return;
+                }
+
+                monthlyChartInstance = new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: sortedMonths,
+                        datasets: [
+                            { label: 'Income', data: incomeArr, backgroundColor: '#10b981', borderRadius: 6 },
+                            { label: 'Expense', data: expenseArr, backgroundColor: '#ef4444', borderRadius: 6 }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: { y: { beginAtZero: true, grid: { color: 'rgba(100,116,139,0.2)' } } },
+                        plugins: { legend: { position: 'bottom' } }
+                    }
+                });
+            }
+
+            // ---------- SMART BUDGET TIP based on spending ----------
+            function generateSmartTip() {
+                const expenses = transactions.filter(t => t.type === 'expense');
+                if (expenses.length === 0) {
+                    budgetTip.innerText = '✨ Add expenses to receive personalized budget tips.';
+                    return;
+                }
+                const totalExp = expenses.reduce((acc, t) => acc + Number(t.amount), 0);
+                const categoryTotals = {};
+                expenses.forEach(t => { 
+                    let cat = t.category;
+                    categoryTotals[cat] = (categoryTotals[cat] || 0) + Number(t.amount);
+                });
+
+                let tip = '';
+                // check food > 50% of total expense
+                if (categoryTotals['Food'] && (categoryTotals['Food'] / totalExp) > 0.5) {
+                    tip = '🍳 You spent over 50% on Food. Try home cooking to save money!';
+                } else if (categoryTotals['Fun'] && (categoryTotals['Fun'] / totalExp) > 0.3) {
+                    tip = '🎮 Fun expenses are high — consider free entertainment options.';
+                } else if (categoryTotals['Rent'] && (categoryTotals['Rent'] / totalExp) > 0.6) {
+                    tip = '🏠 Rent is a large portion. Could you find a roommate?';
+                } else if (categoryTotals['Transport'] && (categoryTotals['Transport'] / totalExp) > 0.2) {
+                    tip = '🚗 Transport costs are significant. Public transit or carpool?';
+                } else {
+                    const highest = Object.entries(categoryTotals).reduce((a,b) => a[1] > b[1] ? a : b, ['',0]);
+                    tip = `💡 Your biggest expense is ${highest[0]}. Tracking it helps.`;
+                }
+                budgetTip.innerText = tip;
+            }
+
+            /* ---------- ADD TRANSACTION ---------- */
+            function addTransaction(type) {
+                const title = titleInp.value.trim();
+                let amount = parseFloat(amountInp.value);
+                const category = categorySelect.value;
+                let date = dateInp.value;
+
+                if (!title) { alert('Please enter a title'); return; }
+                if (isNaN(amount) || amount <= 0) { alert('Amount must be positive'); return; }
+                if (!date) {
+                    // default today
+                    const today = new Date();
+                    const yyyy = today.getFullYear();
+                    const mm = String(today.getMonth()+1).padStart(2,'0');
+                    const dd = String(today.getDate()).padStart(2,'0');
+                    date = `${yyyy}-${mm}-${dd}`;
+                }
+
+                const newTransaction = {
+                    id: crypto.randomUUID ? crypto.randomUUID() : Date.now() + '' + Math.random(),
+                    title,
+                    amount,
+                    category,
+                    date,
+                    type: type
+                };
+                transactions.push(newTransaction);
+                saveTransactionsToStorage();
+
+                // clear inputs (except category and date optional)
+                titleInp.value = '';
+                amountInp.value = '';
+                // optional keep category as is, reset date? keep empty or default? 
+                dateInp.value = ''; 
+                refreshUI();
+            }
+
+            /* ---------- EXPORT CSV ---------- */
+            function exportToCSV() {
+                if (transactions.length === 0) { alert('No transactions to export'); return; }
+                let csv = 'Title,Amount,Category,Date,Type\n';
+                transactions.forEach(t => {
+                    csv += `"${t.title}",${t.amount},"${t.category}","${t.date}",${t.type}\n`;
+                });
+                const blob = new Blob([csv], { type: 'text/csv' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `expense_tracker_${new Date().toISOString().slice(0,10)}.csv`;
+                a.click();
+                URL.revokeObjectURL(url);
+            }
+
+            /* ---------- THEME TOGGLE (dark/light) ---------- */
+            function initTheme() {
+                const isDark = localStorage.getItem('theme') === 'dark';
+                if (isDark) {
+                    body.classList.add('dark-mode');
+                    body.classList.remove('light-mode');
+                    themeIcon.className = 'fas fa-moon text-indigo-200';
+                } else {
+                    body.classList.add('light-mode');
+                    body.classList.remove('dark-mode');
+                    themeIcon.className = 'fas fa-sun text-amber-500';
+                }
+            }
+            function toggleTheme() {
+                if (body.classList.contains('light-mode')) {
+                    body.classList.remove('light-mode');
+                    body.classList.add('dark-mode');
+                    localStorage.setItem('theme', 'dark');
+                    themeIcon.className = 'fas fa-moon text-indigo-200';
+                } else {
+                    body.classList.remove('dark-mode');
+                    body.classList.add('light-mode');
+                    localStorage.setItem('theme', 'light');
+                    themeIcon.className = 'fas fa-sun text-amber-500';
+                }
+                // refresh charts to adapt text color
+                updateCategoryChart();
+                updateMonthlyChart();
+            }
+
+            /* ---------- EVENT LISTENERS ---------- */
+            function bindEvents() {
+                // name change
+                userNameInput.addEventListener('input', function(e) {
+                    userName = e.target.value || 'User';
+                    saveNameToStorage(userName);
+                    updateWelcomeName();
+                });
+
+                incomeBtn.addEventListener('click', () => addTransaction('income'));
+                expenseBtn.addEventListener('click', () => addTransaction('expense'));
+
+                exportBtn.addEventListener('click', exportToCSV);
+
+                themeToggle.addEventListener('click', toggleTheme);
+            }
+
+            // ---------- BOOTSTRAP ----------
+            loadFromStorage();
+            initTheme();
+            refreshUI();
+            bindEvents();
+        })();
+    </script>
+
+    <!-- minor for xs breakpoint -->
+    <style>
+        @media (max-width: 480px) {
+            .xs\:inline { display: inline; }
+            .grid { gap: 0.75rem; }
+        }
+    </style>
+
+</body>
+</html>
